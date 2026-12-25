@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { DatabaseSync } from 'node:sqlite';
 import type {
   AppState,
@@ -19,30 +20,91 @@ import type {
 } from '../src/types/cybertrace';
 
 export type DataMode = 'production' | 'test';
+export type DatabaseId = 'default' | 'banking_fraud' | 'digital_arrest' | 'infra_ransomware';
+
+export interface DatabaseRegistryEntry {
+  id: DatabaseId;
+  label: string;
+  shortLabel: string;
+  fileName: string;
+  description: string;
+  isArchive: boolean;
+}
+
+export const DB_REGISTRY: Record<DatabaseId, DatabaseRegistryEntry> = {
+  default: {
+    id: 'default',
+    label: 'Live DB (Operational)',
+    shortLabel: 'Live DB',
+    fileName: 'cybertrace.db',
+    description: 'Primary empty operational SQLite database for uploaded NCRP complaints.',
+    isArchive: false,
+  },
+  banking_fraud: {
+    id: 'banking_fraud',
+    label: 'Banking & Financial Fraud Archive',
+    shortLabel: 'Banking Fraud DB',
+    fileName: 'banking_fraud.db',
+    description: 'Publicly documented banking, SWIFT, and digital-asset heist cases (Cosmos Bank, Union Bank, WazirX).',
+    isArchive: true,
+  },
+  digital_arrest: {
+    id: 'digital_arrest',
+    label: 'Digital Arrest & Impersonation Archive',
+    shortLabel: 'Digital Arrest DB',
+    fileName: 'digital_arrest.db',
+    description: 'Publicly documented digital arrest and tech-support impersonation cases (SP Oswal, CBI Operation Chakra-II).',
+    isArchive: true,
+  },
+  infra_ransomware: {
+    id: 'infra_ransomware',
+    label: 'Critical Infra & Data Breach Archive',
+    shortLabel: 'Infra & Breach DB',
+    fileName: 'infra_ransomware.db',
+    description: 'Publicly documented ransomware, network intrusion, and data breach cases (AIIMS Delhi, Kudankulam NPP, BigBasket).',
+    isArchive: true,
+  },
+};
+
+export const DATABASE_IDS: DatabaseId[] = [
+  'default',
+  'banking_fraud',
+  'digital_arrest',
+  'infra_ransomware',
+];
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
-const DB_PATH = path.join(DATA_DIR, 'cybertrace.db');
 const EVIDENCE_DIR = path.join(DATA_DIR, 'evidence-files');
 const SCREENSHOT_DIR = path.join(DATA_DIR, 'screenshots');
 
-let dbInstance: DatabaseSync | null = null;
+const dbInstances = new Map<DatabaseId, DatabaseSync>();
+const dbContext = new AsyncLocalStorage<DatabaseId>();
 
 export function normalizeDataMode(raw: unknown): DataMode {
   return String(raw || '').toLowerCase() === 'test' ? 'test' : 'production';
 }
 
-export function getDb(): DatabaseSync {
-  if (dbInstance) return dbInstance;
-  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-  if (!fs.existsSync(EVIDENCE_DIR)) fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
-  if (!fs.existsSync(SCREENSHOT_DIR)) fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
-
-  const resolved = path.resolve(DB_PATH);
-  if (!resolved.startsWith(DATA_DIR + path.sep)) {
-    throw new Error('Refused SQLite database path outside data directory.');
+export function normalizeDatabaseId(raw: unknown): DatabaseId {
+  const val = String(raw || '').trim().toLowerCase();
+  if (val === 'banking_fraud' || val === 'digital_arrest' || val === 'infra_ransomware') {
+    return val;
   }
+  return 'default';
+}
 
-  const db = new DatabaseSync(resolved);
+export function getActiveDatabaseId(): DatabaseId {
+  return dbContext.getStore() ?? 'default';
+}
+
+export function runWithDatabase<T>(dbId: DatabaseId, fn: () => T): T {
+  return dbContext.run(normalizeDatabaseId(dbId), fn);
+}
+
+export function getDatabaseMeta(dbId: DatabaseId = getActiveDatabaseId()): DatabaseRegistryEntry {
+  return DB_REGISTRY[normalizeDatabaseId(dbId)];
+}
+
+function initSchema(db: DatabaseSync): void {
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec('PRAGMA busy_timeout = 5000;');
@@ -184,8 +246,26 @@ export function getDb(): DatabaseSync {
       value TEXT NOT NULL
     );
   `);
+}
 
-  dbInstance = db;
+export function getDb(explicitId?: DatabaseId): DatabaseSync {
+  const id = normalizeDatabaseId(explicitId ?? getActiveDatabaseId());
+  const existing = dbInstances.get(id);
+  if (existing) return existing;
+
+  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+  if (!fs.existsSync(EVIDENCE_DIR)) fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
+  if (!fs.existsSync(SCREENSHOT_DIR)) fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+
+  const entry = DB_REGISTRY[id];
+  const resolved = path.resolve(DATA_DIR, entry.fileName);
+  if (!resolved.startsWith(DATA_DIR + path.sep)) {
+    throw new Error('Refused SQLite database path outside data directory.');
+  }
+
+  const db = new DatabaseSync(resolved);
+  initSchema(db);
+  dbInstances.set(id, db);
   return db;
 }
 
@@ -583,13 +663,21 @@ export function incrementDomainCacheHits(): void {
   setMeta('domain_cache_hits', String(current + 1));
 }
 
-export function getDatabaseSummary(mode: DataMode) {
-  const db = getDb();
+export function getDatabaseSummary(mode: DataMode, explicitId?: DatabaseId) {
+  const id = normalizeDatabaseId(explicitId ?? getActiveDatabaseId());
+  const meta = DB_REGISTRY[id];
+  const db = getDb(id);
   const count = (table: string) =>
     Number((db.prepare(`SELECT COUNT(*) as cnt FROM ${table} WHERE data_mode = ?`).get(mode) as { cnt?: number })?.cnt || 0);
   return {
     engine: 'SQLite (WAL, persistent local file)',
-    databasePath: 'data/cybertrace.db',
+    databaseId: meta.id,
+    databaseLabel: meta.label,
+    databaseShortLabel: meta.shortLabel,
+    databaseFileName: meta.fileName,
+    databasePath: `data/${meta.fileName}`,
+    databaseDescription: meta.description,
+    isArchive: meta.isArchive,
     dataMode: mode,
     productionComplaints: Number(
       (db.prepare(`SELECT COUNT(*) as cnt FROM complaints WHERE data_mode = 'production'`).get() as { cnt?: number })?.cnt || 0
@@ -611,6 +699,35 @@ export function getDatabaseSummary(mode: DataMode) {
       auditLogs: count('audit_logs'),
     },
   };
+}
+
+export function listDatabases() {
+  return DATABASE_IDS.map((id) => {
+    const meta = DB_REGISTRY[id];
+    const db = getDb(id);
+    const prodCount = (table: string) =>
+      Number((db.prepare(`SELECT COUNT(*) as cnt FROM ${table} WHERE data_mode = 'production'`).get() as { cnt?: number })?.cnt || 0);
+    const testComplaints = Number(
+      (db.prepare(`SELECT COUNT(*) as cnt FROM complaints WHERE data_mode = 'test'`).get() as { cnt?: number })?.cnt || 0
+    );
+    return {
+      id: meta.id,
+      label: meta.label,
+      shortLabel: meta.shortLabel,
+      fileName: meta.fileName,
+      path: `data/${meta.fileName}`,
+      description: meta.description,
+      isArchive: meta.isArchive,
+      counts: {
+        complaints: prodCount('complaints'),
+        testComplaints,
+        indicators: prodCount('indicators'),
+        riskAssessments: prodCount('risk_assessments'),
+        jobs: prodCount('jobs'),
+        auditLogs: prodCount('audit_logs'),
+      },
+    };
+  });
 }
 
 export function loadWorkspaceSnapshot(mode: DataMode): {

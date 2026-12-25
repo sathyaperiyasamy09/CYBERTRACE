@@ -24,8 +24,11 @@ import type {
 import type { NormalizedNcrpRow } from './utils/intelligence';
 import { EMPTY_STATE } from './data/seedData';
 import {
+  setApiDatabaseId,
   setApiDataMode,
   withDataMode,
+  type DatabaseCatalogEntry,
+  type DatabaseId,
   type DataMode,
 } from './utils/apiMode';
 import {
@@ -54,12 +57,25 @@ import { AuditLogsView } from './components/views/AuditLogsView';
 
 const DEFAULT_ACTOR = 'Unregistered Investigator';
 const MODE_PREF_KEY = 'cybertrace_db_mode';
+const DB_PREF_KEY = 'cybertrace_db_id';
 
 function readPreferredMode(): DataMode {
   try {
     return window.sessionStorage.getItem(MODE_PREF_KEY) === 'test' ? 'test' : 'production';
   } catch {
     return 'production';
+  }
+}
+
+function readPreferredDbId(): DatabaseId {
+  try {
+    const val = window.sessionStorage.getItem(DB_PREF_KEY);
+    if (val === 'banking_fraud' || val === 'digital_arrest' || val === 'infra_ransomware') {
+      return val;
+    }
+    return 'default';
+  } catch {
+    return 'default';
   }
 }
 
@@ -75,14 +91,24 @@ function nextCaseNumber(complaints: Complaint[]): number {
   return max + 1;
 }
 
-function syncEntityToDb(mode: DataMode, entity: string, items: unknown[]) {
-  fetch('/api/db/sync', {
+function syncEntityToDb(
+  mode: DataMode,
+  dbId: DatabaseId,
+  entity: string,
+  items: unknown[],
+  onDone?: () => void
+) {
+  fetch(withDataMode('/api/db/sync', mode, dbId), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ dataMode: mode, entity, items }),
-  }).catch(() => {
-    // Server errors are surfaced on next explicit load/action
-  });
+    body: JSON.stringify({ dataMode: mode, dbId, entity, items }),
+  })
+    .then(() => {
+      if (onDone) onDone();
+    })
+    .catch(() => {
+      // Server errors are surfaced on next explicit load/action
+    });
 }
 
 function buildAuditEntry(
@@ -190,11 +216,18 @@ function createInitialWorkflow(caseId: string, iocCount: number): CaseWorkflow {
 }
 
 export default function App() {
+  const [activeDbId, setActiveDbId] = useState<DatabaseId>(() => {
+    const id = readPreferredDbId();
+    setApiDatabaseId(id);
+    return id;
+  });
   const [dataMode, setDataMode] = useState<DataMode>(() => {
-    const m = readPreferredMode();
+    const db = readPreferredDbId();
+    const m = db === 'default' ? readPreferredMode() : 'production';
     setApiDataMode(m);
     return m;
   });
+  const [databases, setDatabases] = useState<DatabaseCatalogEntry[]>([]);
   const [state, setState] = useState<AppState>(EMPTY_STATE);
   const [loadingDb, setLoadingDb] = useState(true);
   const [dbError, setDbError] = useState<string | null>(null);
@@ -206,8 +239,8 @@ export default function App() {
   const [selectedCaseId, setSelectedCaseId] = useState<string>('');
   const [openUploadOnComplaints, setOpenUploadOnComplaints] = useState(false);
 
-  // Track which dataMode has finished hydrating from SQLite so stale renders never cross-sync
-  const hydratedModeRef = useRef<DataMode | null>(null);
+  // Track which database + mode pair has finished hydrating so stale renders never cross-sync
+  const hydratedKeyRef = useRef<string | null>(null);
   const lastSyncedSnapshotRef = useRef<Record<string, unknown>>({});
 
   // Investigator Registration Modal
@@ -235,15 +268,29 @@ export default function App() {
     items: MonitoredWebsite[];
   }>({ schedulerRunning: false, items: [] });
 
+  const fetchDatabaseList = useCallback(async () => {
+    try {
+      const res = await fetch('/api/db/list');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.databases)) {
+        setDatabases(data.databases);
+      }
+    } catch {
+      // ignore transient list refresh failure
+    }
+  }, []);
+
   const applyWorkspaceSnapshot = useCallback(
     (
+      dbId: DatabaseId,
       mode: DataMode,
       data: {
         state?: Partial<AppState>;
         blacklist?: BlacklistEntry[];
         jobs?: InvestigationJob[];
         domainCache?: DomainCacheSummary;
-        dbSummary?: { dbPath?: string };
+        dbSummary?: { databasePath?: string; databaseLabel?: string; isArchive?: boolean };
       }
     ) => {
       const nextState: AppState = {
@@ -279,75 +326,86 @@ export default function App() {
       setServerEvidence(nextState.evidence.filter((e) => e.storedOnServer));
       setMonitoringMeta((prev) => ({ ...prev, items: nextState.watchlist }));
       if (data.domainCache) setDomainCache(data.domainCache);
-      if (data.dbSummary?.dbPath) {
-        setDbPathLabel(`SQLite (${data.dbSummary.dbPath.split('/').slice(-2).join('/')})`);
+      if (data.dbSummary?.databasePath) {
+        setDbPathLabel(`SQLite (${data.dbSummary.databasePath})`);
       }
       setSelectedCaseId(nextState.complaints[0]?.id || '');
       setSelectedJobId(Array.isArray(data.jobs) && data.jobs[0] ? data.jobs[0].jobId : null);
-      hydratedModeRef.current = mode;
+      hydratedKeyRef.current = `${dbId}:${mode}`;
     },
     []
   );
 
-  const fetchBlacklist = useCallback(async (mode: DataMode = dataMode) => {
-    try {
-      const res = await fetch(withDataMode('/api/blacklist', mode));
-      if (!res.ok) return;
-      const data = await res.json();
-      if (Array.isArray(data.entries)) setBlacklist(data.entries);
-    } catch {
-      // ignore transient error
-    }
-  }, [dataMode]);
-
-  const fetchServerEvidence = useCallback(async (mode: DataMode = dataMode) => {
-    try {
-      const res = await fetch(withDataMode('/api/evidence', mode));
-      if (!res.ok) return;
-      const data = await res.json();
-      if (Array.isArray(data.items)) setServerEvidence(data.items);
-    } catch {
-      // ignore transient error
-    }
-  }, [dataMode]);
-
-  const fetchMonitoring = useCallback(async (mode: DataMode = dataMode) => {
-    try {
-      const res = await fetch(withDataMode('/api/monitoring', mode));
-      if (!res.ok) return;
-      const data = await res.json();
-      if (Array.isArray(data.items)) {
-        setMonitoringMeta({
-          schedulerRunning: Boolean(data.schedulerRunning),
-          schedulerStartedAt: data.schedulerStartedAt,
-          lastTickAt: data.lastTickAt,
-          items: data.items,
-        });
+  const fetchBlacklist = useCallback(
+    async (mode: DataMode = dataMode, dbId: DatabaseId = activeDbId) => {
+      try {
+        const res = await fetch(withDataMode('/api/blacklist', mode, dbId));
+        if (!res.ok) return;
+        const data = await res.json();
+        if (Array.isArray(data.entries)) setBlacklist(data.entries);
+      } catch {
+        // ignore transient error
       }
-    } catch {
-      // ignore transient error
-    }
-  }, [dataMode]);
+    },
+    [dataMode, activeDbId]
+  );
 
-  // Hydrate full workspace snapshot from SQLite whenever active mode changes
+  const fetchServerEvidence = useCallback(
+    async (mode: DataMode = dataMode, dbId: DatabaseId = activeDbId) => {
+      try {
+        const res = await fetch(withDataMode('/api/evidence', mode, dbId));
+        if (!res.ok) return;
+        const data = await res.json();
+        if (Array.isArray(data.items)) setServerEvidence(data.items);
+      } catch {
+        // ignore transient error
+      }
+    },
+    [dataMode, activeDbId]
+  );
+
+  const fetchMonitoring = useCallback(
+    async (mode: DataMode = dataMode, dbId: DatabaseId = activeDbId) => {
+      try {
+        const res = await fetch(withDataMode('/api/monitoring', mode, dbId));
+        if (!res.ok) return;
+        const data = await res.json();
+        if (Array.isArray(data.items)) {
+          setMonitoringMeta({
+            schedulerRunning: Boolean(data.schedulerRunning),
+            schedulerStartedAt: data.schedulerStartedAt,
+            lastTickAt: data.lastTickAt,
+            items: data.items,
+          });
+        }
+      } catch {
+        // ignore transient error
+      }
+    },
+    [dataMode, activeDbId]
+  );
+
+  // Hydrate full workspace snapshot from SQLite whenever active database or mode changes
   useEffect(() => {
     let cancelled = false;
+    setApiDatabaseId(activeDbId);
     setApiDataMode(dataMode);
-    hydratedModeRef.current = null;
+    hydratedKeyRef.current = null;
     setLoadingDb(true);
     setDbError(null);
     setTestBannerMessage(null);
     (async () => {
       try {
-        const res = await fetch(withDataMode('/api/db/state', dataMode));
+        const res = await fetch(withDataMode('/api/db/state', dataMode, activeDbId));
         if (!res.ok) {
           throw new Error('Could not load database state from the server.');
         }
         const data = await res.json();
         if (cancelled) return;
-        applyWorkspaceSnapshot(dataMode, data);
-        fetchMonitoring(dataMode);
-        fetchServerEvidence(dataMode);
+        applyWorkspaceSnapshot(activeDbId, dataMode, data);
+        fetchDatabaseList();
+        fetchMonitoring(dataMode, activeDbId);
+        fetchServerEvidence(dataMode, activeDbId);
       } catch (err) {
         if (!cancelled) {
           setDbError(err instanceof Error ? err.message : 'Service unavailable: SQLite database could not be read.');
@@ -359,11 +417,11 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [dataMode, applyWorkspaceSnapshot, fetchMonitoring, fetchServerEvidence]);
+  }, [activeDbId, dataMode, applyWorkspaceSnapshot, fetchDatabaseList, fetchMonitoring, fetchServerEvidence]);
 
-  // Persist changed entity collections into SQLite (strictly scoped to current hydrated mode)
+  // Persist changed entity collections into SQLite (strictly scoped to current hydrated database + mode)
   useEffect(() => {
-    if (hydratedModeRef.current !== dataMode) return;
+    if (hydratedKeyRef.current !== `${activeDbId}:${dataMode}`) return;
     const entities = [
       'complaints',
       'indicators',
@@ -377,11 +435,19 @@ export default function App() {
     for (const key of entities) {
       if (lastSyncedSnapshotRef.current[key] !== state[key]) {
         lastSyncedSnapshotRef.current[key] = state[key];
-        syncEntityToDb(dataMode, key, state[key]);
+        syncEntityToDb(
+          dataMode,
+          activeDbId,
+          key,
+          state[key],
+          key === 'complaints' ? fetchDatabaseList : undefined
+        );
       }
     }
   }, [
+    activeDbId,
     dataMode,
+    fetchDatabaseList,
     state.complaints,
     state.indicators,
     state.domains,
@@ -392,28 +458,52 @@ export default function App() {
     state.auditLogs,
   ]);
 
-  const handleSwitchDataMode = (nextMode: DataMode) => {
-    if (nextMode === dataMode) return;
+  const handleSwitchDatabase = (nextDbId: DatabaseId) => {
+    if (nextDbId === activeDbId && dataMode === 'production') return;
     try {
+      window.sessionStorage.setItem(DB_PREF_KEY, nextDbId);
+      if (nextDbId !== 'default') {
+        window.sessionStorage.setItem(MODE_PREF_KEY, 'production');
+      }
+    } catch {
+      // ignore storage errors
+    }
+    setApiDatabaseId(nextDbId);
+    setActiveDbId(nextDbId);
+    if (nextDbId !== 'default' && dataMode !== 'production') {
+      setApiDataMode('production');
+      setDataMode('production');
+    }
+  };
+
+  const handleSwitchDataMode = (nextMode: DataMode) => {
+    if (nextMode === dataMode && activeDbId === 'default') return;
+    try {
+      window.sessionStorage.setItem(DB_PREF_KEY, 'default');
       window.sessionStorage.setItem(MODE_PREF_KEY, nextMode);
     } catch {
       // ignore storage errors
     }
+    setApiDatabaseId('default');
+    setActiveDbId('default');
     setApiDataMode(nextMode);
     setDataMode(nextMode);
   };
 
   const handleLoadTestFixture = async () => {
-    if (dataMode !== 'test') return;
+    if (dataMode !== 'test' || activeDbId !== 'default') return;
     setTestActionBusy(true);
     setTestBannerMessage(null);
     try {
-      const res = await fetch('/api/db/test/load-fixture', { method: 'POST' });
+      const res = await fetch(withDataMode('/api/db/test/load-fixture', 'test', 'default'), {
+        method: 'POST',
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to load synthetic test fixture.');
-      if (data.snapshot) applyWorkspaceSnapshot('test', data.snapshot);
-      fetchMonitoring('test');
-      fetchServerEvidence('test');
+      if (data.snapshot) applyWorkspaceSnapshot('default', 'test', data.snapshot);
+      fetchDatabaseList();
+      fetchMonitoring('test', 'default');
+      fetchServerEvidence('test', 'default');
       setTestBannerMessage(
         'Loaded [SYNTHETIC TEST] fixture into isolated Test Mode only. Live DB remains untouched.'
       );
@@ -425,16 +515,19 @@ export default function App() {
   };
 
   const handlePurgeTestData = async () => {
-    if (dataMode !== 'test') return;
+    if (dataMode !== 'test' || activeDbId !== 'default') return;
     setTestActionBusy(true);
     setTestBannerMessage(null);
     try {
-      const res = await fetch('/api/db/test/purge', { method: 'POST' });
+      const res = await fetch(withDataMode('/api/db/test/purge', 'test', 'default'), {
+        method: 'POST',
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to purge test records.');
-      if (data.snapshot) applyWorkspaceSnapshot('test', data.snapshot);
-      fetchMonitoring('test');
-      fetchServerEvidence('test');
+      if (data.snapshot) applyWorkspaceSnapshot('default', 'test', data.snapshot);
+      fetchDatabaseList();
+      fetchMonitoring('test', 'default');
+      fetchServerEvidence('test', 'default');
       setTestBannerMessage(
         `Purged ${data.deletedRows ?? 0} test row(s) and ${data.removedFiles ?? 0} test file(s). Test Mode is now empty.`
       );
@@ -564,7 +657,7 @@ export default function App() {
   // Poll backend jobs independent of active page/module
   const fetchJobs = useCallback(async () => {
     try {
-      const res = await fetch(withDataMode('/api/jobs', dataMode));
+      const res = await fetch(withDataMode('/api/jobs', dataMode, activeDbId));
       if (!res.ok) return;
       const data = await res.json();
       if (Array.isArray(data.jobs)) {
@@ -584,7 +677,7 @@ export default function App() {
     } catch {
       // Transient polling errors ignored quietly
     }
-  }, [dataMode, syncJobsIntoAppState]);
+  }, [dataMode, activeDbId, syncJobsIntoAppState]);
 
   const combinedEvidence = useMemo(() => {
     const ids = new Set(serverEvidence.map((e) => e.id));
@@ -603,10 +696,10 @@ export default function App() {
   }, [hasActiveJobs, fetchJobs]);
 
   const handleSaveInvestigator = (profile: InvestigatorProfile) => {
-    fetch('/api/db/investigator', {
+    fetch(withDataMode('/api/db/investigator', dataMode, activeDbId), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ profile }),
+      body: JSON.stringify({ profile, dbId: activeDbId }),
     }).catch(() => {});
     setState((prev) => ({
       ...prev,
@@ -641,11 +734,12 @@ export default function App() {
     if (!complaint) return { error: 'Selected complaint was not found in database.' };
 
     try {
-      const response = await fetch(withDataMode('/api/jobs/start', dataMode), {
+      const response = await fetch(withDataMode('/api/jobs/start', dataMode, activeDbId), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           dataMode,
+          dbId: activeDbId,
           caseId: complaint.id,
           caseTitle: complaint.title,
           caseCategory: complaint.category,
@@ -709,14 +803,18 @@ export default function App() {
     const targetJob = jobs.find((j) => j.jobId === jobId);
     const complaint = state.complaints.find((c) => c.id === targetJob?.caseId);
     try {
-      const response = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/resume`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          acceptDeterministicRisk,
-          narrative: complaint?.narrative,
-        }),
-      });
+      const response = await fetch(
+        withDataMode(`/api/jobs/${encodeURIComponent(jobId)}/resume`, dataMode, activeDbId),
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            acceptDeterministicRisk,
+            narrative: complaint?.narrative,
+            dbId: activeDbId,
+          }),
+        }
+      );
       if (!response.ok) return;
       const data = await response.json();
       if (data.job) {
@@ -756,7 +854,11 @@ export default function App() {
     }
     try {
       const response = await fetch(
-        `/api/jobs/${encodeURIComponent(jobId)}/stages/${order}/review`,
+        withDataMode(
+          `/api/jobs/${encodeURIComponent(jobId)}/stages/${order}/review`,
+          dataMode,
+          activeDbId
+        ),
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -764,6 +866,7 @@ export default function App() {
             decision,
             reviewer: state.investigator,
             note,
+            dbId: activeDbId,
           }),
         }
       );
@@ -1446,9 +1549,33 @@ export default function App() {
           statusBarOpen={statusBarOpen}
           dataMode={dataMode}
           onSwitchDataMode={handleSwitchDataMode}
+          databases={databases}
+          activeDatabaseId={activeDbId}
+          onSwitchDatabase={handleSwitchDatabase}
           dbLabel={dbPathLabel}
         />
-        {dataMode === 'test' && (
+        {activeDbId !== 'default' && (
+          <div className="bg-[#EEF3F8] border-b border-[#C9D9E8] px-4 sm:px-6 lg:px-8 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4 text-xs text-[#183153] no-print">
+            <div className="flex-1 min-w-0 leading-relaxed">
+              <strong className="font-semibold">
+                {databases.find((d) => d.id === activeDbId)?.label || 'Public Case Archive'}
+              </strong>{' '}
+              — SQLite file{' '}
+              <span className="font-mono text-[#356A9A]">
+                {databases.find((d) => d.id === activeDbId)?.path || `data/${activeDbId}.db`}
+              </span>
+              . Verified publicly documented cases; no fabricated contact indicators.
+            </div>
+            <button
+              type="button"
+              onClick={() => handleSwitchDatabase('default')}
+              className="self-start sm:self-auto px-3 py-1 rounded border border-[#B5C8DC] bg-white text-[#183153] font-medium hover:bg-[#F5F7FA] cursor-pointer whitespace-nowrap shrink-0"
+            >
+              Return to Live DB
+            </button>
+          </div>
+        )}
+        {activeDbId === 'default' && dataMode === 'test' && (
           <div className="bg-[#FDF5E6] border-b border-[#E6C78A] px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-[#8F5A0B] no-print">
             <div className="min-w-0">
               <strong className="font-semibold">Isolated Test Mode</strong> — Records created or loaded here are tagged <span className="font-mono">[SYNTHETIC TEST]</span> and never enter the Live DB.
@@ -1489,7 +1616,13 @@ export default function App() {
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
           {loadingDb ? (
             <div className="ct-card p-10 text-center text-sm text-[#52677F]">
-              Loading persistent SQLite workspace ({dataMode === 'test' ? 'Test Mode' : 'Live DB'})...
+              Loading persistent SQLite workspace (
+              {activeDbId === 'default'
+                ? dataMode === 'test'
+                  ? 'Test Mode'
+                  : 'Live DB'
+                : databases.find((d) => d.id === activeDbId)?.shortLabel || activeDbId}
+              )...
             </div>
           ) : dbError ? (
             <div className="ct-card p-8 text-center space-y-2 border-[#E5B8B8] bg-[#FBECEC]">

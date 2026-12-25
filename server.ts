@@ -45,15 +45,20 @@ import {
   clearLegacyJsonDemoFiles,
   deleteComplaint,
   getComplaintById,
+  getDatabaseMeta,
   getDatabaseSummary,
   getDb,
+  listDatabases,
   loadWorkspaceSnapshot,
+  normalizeDatabaseId,
   normalizeDataMode,
   purgeTestData,
   replaceCollectionForMode,
+  runWithDatabase,
   saveActiveInvestigator,
   seedSyntheticTestFixture,
 } from './server/db';
+import { seedArchiveDatabases } from './server/archiveDatabases';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -101,8 +106,23 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '15mb' }));
 
+  app.use('/api', (req, _res, next) => {
+    const rawDb = req.query.db ?? req.body?.dbId ?? req.headers['x-cybertrace-db'];
+    const dbId = normalizeDatabaseId(rawDb);
+    runWithDatabase(dbId, () => next());
+  });
+
   app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok', service: 'cybertrace', database: 'sqlite' });
+    const meta = getDatabaseMeta();
+    res.json({ status: 'ok', service: 'cybertrace', database: 'sqlite', activeDb: meta.id });
+  });
+
+  app.get('/api/db/list', (_req, res) => {
+    try {
+      res.json({ databases: listDatabases() });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to list databases.' });
+    }
   });
 
   // --- Persistent SQLite Database State, Sync & Test Environment Isolation ---
@@ -450,8 +470,9 @@ async function startServer() {
       const caseId = String(req.body?.caseId || '').trim();
       const storedComplaint = getComplaintById(mode, caseId);
       if (!storedComplaint) {
+        const meta = getDatabaseMeta();
         res.status(404).json({
-          error: `Complaint "${caseId}" was not found in the ${mode} database. Upload an NCRP complaint file or register the complaint before running an investigation.`,
+          error: `Complaint "${caseId}" was not found in ${meta.shortLabel} (${mode} mode). Upload an NCRP complaint file or register the complaint before running an investigation.`,
         });
         return;
       }
@@ -754,9 +775,13 @@ async function startServer() {
 
   getDb();
   clearLegacyJsonDemoFiles();
+  seedArchiveDatabases();
   startMonitoringScheduler();
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`CYBERTRACE server running on http://localhost:${PORT} (SQLite: data/cybertrace.db)`);
+    const dbs = listDatabases()
+      .map((d) => `${d.fileName} (${d.counts.complaints})`)
+      .join(', ');
+    console.log(`CYBERTRACE server running on http://localhost:${PORT} (SQLite DBs: ${dbs})`);
   });
 }
 

@@ -4,7 +4,7 @@ import type {
   InvestigatorProfile,
   NavModuleId,
 } from '../../types/cybertrace';
-import type { DataMode } from '../../utils/apiMode';
+import type { DatabaseCatalogEntry, DatabaseId, DataMode } from '../../utils/apiMode';
 import { NAV_ITEMS } from './Sidebar';
 
 interface TopHeaderProps {
@@ -17,6 +17,9 @@ interface TopHeaderProps {
   statusBarOpen: boolean;
   dataMode?: DataMode;
   onSwitchDataMode?: (mode: DataMode) => void;
+  databases?: DatabaseCatalogEntry[];
+  activeDatabaseId?: DatabaseId;
+  onSwitchDatabase?: (dbId: DatabaseId) => void;
   dbLabel?: string;
 }
 
@@ -30,6 +33,9 @@ export function TopHeader({
   statusBarOpen,
   dataMode = 'production',
   onSwitchDataMode,
+  databases = [],
+  activeDatabaseId = 'default',
+  onSwitchDatabase,
   dbLabel,
 }: TopHeaderProps) {
   const current = NAV_ITEMS.find((n) => n.id === activeModule);
@@ -61,6 +67,22 @@ export function TopHeader({
           ? 'border-[#EED7AD] bg-[#FDF5E6] text-[#8F5A0B]'
           : 'border-[#DCE3EA] bg-white text-[#52677F]';
 
+  const fallbackOptions: Array<{ id: DatabaseId; label: string }> = [
+    { id: 'default', label: 'Live DB (0)' },
+    { id: 'banking_fraud', label: 'Banking Fraud DB (3)' },
+    { id: 'digital_arrest', label: 'Digital Arrest DB (3)' },
+    { id: 'infra_ransomware', label: 'Infra & Breach DB (3)' },
+  ];
+
+  const selectOptions =
+    databases.length > 0
+      ? databases.map((db) => ({
+          id: db.id,
+          label: `${db.shortLabel} (${db.counts.complaints})`,
+          title: `${db.label} — ${db.path}`,
+        }))
+      : fallbackOptions.map((o) => ({ ...o, title: o.label }));
+
   return (
     <header className="sticky top-0 z-30 h-16 bg-white border-b border-[#DCE3EA] flex items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 shrink-0 no-print">
       <div className="flex items-center gap-3 min-w-0">
@@ -76,42 +98,53 @@ export function TopHeader({
           <div className="flex items-center gap-2 text-sm sm:text-base font-semibold text-[#183153] truncate">
             <span>{current?.label || 'Dashboard'}</span>
           </div>
-          <p className="hidden md:block text-xs text-[#697586] truncate">
+          <p className="hidden xl:block text-xs text-[#697586] truncate">
             Agentic AI-Powered Cyber Patrolling and Digital Intelligence System
           </p>
         </div>
       </div>
 
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-        {onSwitchDataMode && (
+      <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        {onSwitchDatabase && (
           <div
-            className="hidden md:inline-flex items-center rounded-md border border-[#DCE3EA] bg-[#F5F7FA] p-0.5 text-[11px] font-medium"
-            title={dbLabel || 'Persistent SQLite Database'}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#DCE3EA] bg-[#F5F7FA] px-2 py-1 text-xs"
+            title={dbLabel || 'Select Persistent SQLite Database'}
           >
-            <Database className="w-3.5 h-3.5 text-[#52677F] mx-1.5" aria-hidden="true" />
-            <button
-              type="button"
-              onClick={() => onSwitchDataMode('production')}
-              className={`px-2 py-1 rounded cursor-pointer transition-colors ${
-                dataMode === 'production'
-                  ? 'bg-[#183153] text-white'
-                  : 'text-[#52677F] hover:text-[#183153]'
-              }`}
+            <Database className="w-3.5 h-3.5 text-[#356A9A] shrink-0" aria-hidden="true" />
+            <label htmlFor="cybertrace-db-selector" className="sr-only">
+              Select SQLite database
+            </label>
+            <select
+              id="cybertrace-db-selector"
+              value={activeDatabaseId}
+              onChange={(e) => onSwitchDatabase(e.target.value as DatabaseId)}
+              className="bg-transparent text-xs font-medium text-[#183153] focus:outline-none cursor-pointer max-w-[155px] sm:max-w-[205px]"
             >
-              Live DB
-            </button>
-            <button
-              type="button"
-              onClick={() => onSwitchDataMode('test')}
-              className={`px-2 py-1 rounded cursor-pointer transition-colors ${
-                dataMode === 'test'
-                  ? 'bg-[#8F5A0B] text-white'
-                  : 'text-[#52677F] hover:text-[#8F5A0B]'
-              }`}
-            >
-              Test Mode
-            </button>
+              {selectOptions.map((opt) => (
+                <option key={opt.id} value={opt.id} title={opt.title}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
           </div>
+        )}
+
+        {onSwitchDataMode && activeDatabaseId === 'default' && (
+          <button
+            type="button"
+            onClick={() =>
+              onSwitchDataMode(dataMode === 'test' ? 'production' : 'test')
+            }
+            aria-pressed={dataMode === 'test'}
+            title="Toggle isolated Test Mode inside cybertrace.db"
+            className={`hidden md:inline-flex items-center px-2.5 py-1.5 rounded-md border text-[11px] font-medium whitespace-nowrap cursor-pointer transition-colors ${
+              dataMode === 'test'
+                ? 'border-[#D69E2E] bg-[#8F5A0B] text-white'
+                : 'border-[#DCE3EA] bg-white text-[#52677F] hover:text-[#183153] hover:border-[#B9C5D1]'
+            }`}
+          >
+            {dataMode === 'test' ? 'Exit Test Mode' : 'Test Mode'}
+          </button>
         )}
 
         <button
@@ -138,10 +171,10 @@ export function TopHeader({
             <UserCheck className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
           </div>
           <div className="hidden sm:block leading-tight">
-            <div className="text-xs font-semibold text-[#263445] whitespace-nowrap max-w-[160px] truncate">
+            <div className="text-xs font-semibold text-[#263445] whitespace-nowrap max-w-[140px] truncate">
               {investigator ? investigator.fullName : 'Register Investigator'}
             </div>
-            <div className="text-[11px] text-[#697586] whitespace-nowrap max-w-[160px] truncate">
+            <div className="text-[11px] text-[#697586] whitespace-nowrap max-w-[140px] truncate">
               {investigator ? investigator.designation : 'Profile required'}
             </div>
           </div>
