@@ -1,0 +1,23 @@
+{
+  "cacheHits": 0,
+  "entries": {
+    "sbi-kyc-update-alert.xyz": {
+      "domain": "sbi-kyc-update-alert.xyz",
+      "resolvedIps": [],
+      "mxRecords": [],
+      "nsRecords": [],
+      "dnsStatus": "Unresolved",
+      "note": "Domain did not resolve via DNS (inactive, sinkholed, or offline sandbox).",
+      "cachedAt": "2026-12-25T14:06:46.605Z"
+    },
+    "sbi-pan-verify.online": {
+      "domain": "sbi-pan-verify.online",
+      "resolvedIps": [],
+      "mxRecords": [],
+      "nsRecords": [],
+      "dnsStatus": "Unresolved",
+      "note": "Domain did not resolve via DNS (inactive, sinkholed, or offline sandbox).",
+      "cachedAt": "2026-12-25T14:06:46.625Z"
+    }
+  }
+}

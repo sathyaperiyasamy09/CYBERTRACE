@@ -1,0 +1,46 @@
+[
+  {
+    "id": "BL-001",
+    "indicator": "sbi-kyc-update-alert.xyz",
+    "indicatorType": "Domain",
+    "source": "Internal Cyber Cell Feed (Sample)",
+    "reason": "Confirmed phishing portal impersonating SBI net banking KYC flow.",
+    "severity": "Critical",
+    "addedBy": "Cyber Crime Cell",
+    "addedAt": "2026-12-24 10:15",
+    "lastChecked": "2026-12-25 14:38"
+  },
+  {
+    "id": "BL-002",
+    "indicator": "bescom-bill-desk.info",
+    "indicatorType": "Domain",
+    "source": "Internal Cyber Cell Feed (Sample)",
+    "reason": "Reported electricity bill disconnection fraud collecting mule UPI transfers.",
+    "severity": "High",
+    "addedBy": "Cyber Crime Cell",
+    "addedAt": "2026-12-23 17:30",
+    "lastChecked": "2026-12-25 14:38"
+  },
+  {
+    "id": "BL-003",
+    "indicator": "quick.verify88@ybl",
+    "indicatorType": "UPI ID",
+    "source": "Multi-Case Correlation Ledger (Sample)",
+    "reason": "Reused beneficiary UPI handle across CT-2026-0142 and CT-2026-0141.",
+    "severity": "Critical",
+    "addedBy": "Cyber Crime Cell",
+    "addedAt": "2026-12-24 11:00",
+    "lastChecked": "2026-12-25 06:00"
+  },
+  {
+    "id": "BL-004",
+    "indicator": "185.220.101.44",
+    "indicatorType": "IPv4",
+    "source": "Internal Hosting Watchlist (Sample)",
+    "reason": "Shared offshore server linked to multiple reported phishing domains.",
+    "severity": "High",
+    "addedBy": "Cyber Crime Cell",
+    "addedAt": "2026-12-23 18:00",
+    "lastChecked": "2026-12-25 06:00"
+  }
+]

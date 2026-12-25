@@ -1,0 +1,298 @@
+[
+  {
+    "jobId": "JOB-2026-0142-001",
+    "caseId": "CT-2026-0142",
+    "caseTitle": "Impersonated State Bank KYC Update Portal",
+    "caseCategory": "Phishing Portal",
+    "amountInr": 185000,
+    "investigator": {
+      "fullName": "Priya Sharma",
+      "station": "State Cyber Crime Cell",
+      "designation": "Police Inspector",
+      "district": "Pune City",
+      "email": "priya.sharma@police.gov.in",
+      "referenceNumber": "SCC/2026/INV-099",
+      "registeredAt": "2026-12-25T14:06:46.185Z"
+    },
+    "status": "Completed",
+    "currentStageOrder": null,
+    "currentTaskDescription": "Stage 7 (Notice Drafting) approved by Priya Sharma.",
+    "completedStages": 7,
+    "totalRequiredStages": 7,
+    "progressPercent": 100,
+    "createdAt": "2026-12-25T14:06:46.553Z",
+    "startedAt": "2026-12-25T14:06:46.553Z",
+    "updatedAt": "2026-12-25T14:10:13.460Z",
+    "stages": [
+      {
+        "order": 1,
+        "name": "Complaint Ingestion",
+        "role": "Validates mandatory case fields, financial loss, investigator attribution, and intake timestamp.",
+        "required": true,
+        "status": "Completed",
+        "summary": "Validated case CT-2026-0142 assigned to Priya Sharma (Police Inspector, State Cyber Crime Cell).",
+        "findings": [
+          "Reference Number: SCC/2026/INV-099",
+          "Offence Category: Phishing Portal · Reported Loss: INR 1,85,000"
+        ],
+        "startedAt": "2026-12-25T14:06:46.555Z",
+        "durationMs": 19,
+        "completedAt": "2026-12-25T14:06:46.574Z"
+      },
+      {
+        "order": 2,
+        "name": "Indicator Extraction",
+        "role": "Runs fast local regex parsing for URLs, domains, IPv4s, emails, phones, UPI handles, bank refs, and crypto wallets.",
+        "required": true,
+        "status": "Completed",
+        "summary": "Extracted 6 indicator(s) locally via deterministic regex parser.",
+        "findings": [
+          "URL: https://sbi-kyc-update-alert.xyz/verify",
+          "Domain: sbi-kyc-update-alert.xyz",
+          "Email: support@sbi-kyc-update-alert.xyz",
+          "IPv4: 185.220.101.44",
+          "Domain: sbi-pan-verify.online",
+          "Phone: +91 98204 51120"
+        ],
+        "startedAt": "2026-12-25T14:06:46.574Z",
+        "durationMs": 2,
+        "completedAt": "2026-12-25T14:06:46.576Z"
+      },
+      {
+        "order": 3,
+        "name": "Domain Intelligence",
+        "role": "Checks persistent domain cache first, then performs bounded DNS resolution without fabricating WHOIS records.",
+        "required": true,
+        "status": "Completed",
+        "summary": "Checked 2 domain(s) (0 served from cache, 2 DNS queried).",
+        "findings": [
+          "sbi-kyc-update-alert.xyz — Unresolved",
+          "sbi-pan-verify.online — Unresolved"
+        ],
+        "startedAt": "2026-12-25T14:06:46.576Z",
+        "cacheHits": 0,
+        "durationMs": 50,
+        "completedAt": "2026-12-25T14:06:46.626Z"
+      },
+      {
+        "order": 4,
+        "name": "Website Inspection",
+        "role": "Executes passive lexical phishing inspection on extracted URLs and flags suspicious keywords.",
+        "required": true,
+        "status": "Completed",
+        "summary": "Completed passive lexical inspection on 3 target(s); 3 flagged as Suspicious or Confirmed Phishing.",
+        "findings": [
+          "sbi-kyc-update-alert.xyz: Confirmed Phishing (72/100)",
+          "sbi-kyc-update-alert.xyz: Confirmed Phishing (72/100)",
+          "sbi-pan-verify.online: Confirmed Phishing (72/100)"
+        ],
+        "startedAt": "2026-12-25T14:06:46.578Z",
+        "durationMs": 2,
+        "completedAt": "2026-12-25T14:06:46.580Z"
+      },
+      {
+        "order": 5,
+        "name": "Connection Detection",
+        "role": "Correlates extracted domains, IPs, phones, and payment handles against existing case records.",
+        "required": true,
+        "status": "Completed",
+        "summary": "Detected 1 cross-case infrastructure or handle overlap(s).",
+        "findings": [
+          "Shared IPv4: 185.220.101.44 → linked to CT-2026-0141"
+        ],
+        "startedAt": "2026-12-25T14:06:46.579Z",
+        "durationMs": 1,
+        "completedAt": "2026-12-25T14:06:46.580Z"
+      },
+      {
+        "order": 6,
+        "name": "Risk Assessment",
+        "role": "Computes deterministic weighted risk score and optionally enriches summary in one batched Gemini API request.",
+        "required": true,
+        "status": "Completed",
+        "summary": "Deterministic risk score confirmed at 70/100 (High).",
+        "findings": [
+          "Composite weighted score calculated from verified Stages 1–5 signals."
+        ],
+        "startedAt": "2026-12-25T14:08:25.130Z",
+        "durationMs": 1,
+        "reviewNote": "Accepted deterministic risk score by Priya Sharma",
+        "reviewedBy": "Priya Sharma",
+        "reviewedAt": "2026-12-25T14:08:25.126Z",
+        "completedAt": "2026-12-25T14:08:25.131Z"
+      },
+      {
+        "order": 7,
+        "name": "Notice Drafting",
+        "role": "Prepares a Section 79(3)(b) draft only when warranted by case findings; always pauses for investigator approval.",
+        "required": true,
+        "status": "Completed",
+        "summary": "Draft Section 79(3)(b) notice CT/S79/2026/-001 prepared for 3 target resource(s). Requires investigator verification before dispatch.",
+        "findings": [
+          "Verify intermediary nodal email before authorizing dispatch.",
+          "Reference No.: CT/S79/2026/-001 · Attribution: Priya Sharma"
+        ],
+        "startedAt": "2026-12-25T14:08:25.132Z",
+        "durationMs": 1,
+        "reviewedBy": "Priya Sharma (Police Inspector)",
+        "reviewedAt": "2026-12-25T14:10:13.460Z",
+        "reviewNote": "Verified and approved by investigator.",
+        "completedAt": "2026-12-25T14:10:13.460Z"
+      }
+    ],
+    "extractedIndicators": [
+      {
+        "type": "URL",
+        "value": "https://sbi-kyc-update-alert.xyz/verify",
+        "confidence": "High",
+        "source": "Deterministic Parser"
+      },
+      {
+        "type": "Domain",
+        "value": "sbi-kyc-update-alert.xyz",
+        "confidence": "High",
+        "source": "Deterministic Parser"
+      },
+      {
+        "type": "Email",
+        "value": "support@sbi-kyc-update-alert.xyz",
+        "confidence": "High",
+        "source": "Deterministic Parser"
+      },
+      {
+        "type": "IPv4",
+        "value": "185.220.101.44",
+        "confidence": "High",
+        "source": "Deterministic Parser"
+      },
+      {
+        "type": "Domain",
+        "value": "sbi-pan-verify.online",
+        "confidence": "Medium",
+        "source": "Deterministic Parser"
+      },
+      {
+        "type": "Phone",
+        "value": "+91 98204 51120",
+        "confidence": "Medium",
+        "source": "Deterministic Parser"
+      }
+    ],
+    "domainResults": [
+      {
+        "domain": "sbi-kyc-update-alert.xyz",
+        "fromCache": false,
+        "resolvedIps": [],
+        "mxRecords": [],
+        "nsRecords": [],
+        "dnsStatus": "Unresolved",
+        "note": "Domain did not resolve via DNS (inactive, sinkholed, or offline sandbox)."
+      },
+      {
+        "domain": "sbi-pan-verify.online",
+        "fromCache": false,
+        "resolvedIps": [],
+        "mxRecords": [],
+        "nsRecords": [],
+        "dnsStatus": "Unresolved",
+        "note": "Domain did not resolve via DNS (inactive, sinkholed, or offline sandbox)."
+      }
+    ],
+    "inspectionResults": [
+      {
+        "url": "https://sbi-kyc-update-alert.xyz/verify",
+        "domain": "sbi-kyc-update-alert.xyz",
+        "usesHttps": true,
+        "score": 72,
+        "verdict": "Confirmed Phishing",
+        "suspiciousKeywords": [
+          "kyc",
+          "verify",
+          "update",
+          "sbi"
+        ],
+        "findings": [
+          "High-abuse top-level domain (.xyz) commonly linked to short-lived campaigns.",
+          "Contains impersonation or credential-harvesting keywords: kyc, verify, update, sbi.",
+          "Multiple hyphens in hostname indicate potential lookalike domain registration."
+        ]
+      },
+      {
+        "url": "https://sbi-kyc-update-alert.xyz/",
+        "domain": "sbi-kyc-update-alert.xyz",
+        "usesHttps": true,
+        "score": 72,
+        "verdict": "Confirmed Phishing",
+        "suspiciousKeywords": [
+          "kyc",
+          "update",
+          "sbi"
+        ],
+        "findings": [
+          "High-abuse top-level domain (.xyz) commonly linked to short-lived campaigns.",
+          "Contains impersonation or credential-harvesting keywords: kyc, update, sbi.",
+          "Multiple hyphens in hostname indicate potential lookalike domain registration."
+        ]
+      },
+      {
+        "url": "https://sbi-pan-verify.online/",
+        "domain": "sbi-pan-verify.online",
+        "usesHttps": true,
+        "score": 72,
+        "verdict": "Confirmed Phishing",
+        "suspiciousKeywords": [
+          "verify",
+          "sbi",
+          "pan"
+        ],
+        "findings": [
+          "High-abuse top-level domain (.online) commonly linked to short-lived campaigns.",
+          "Contains impersonation or credential-harvesting keywords: verify, sbi, pan.",
+          "Multiple hyphens in hostname indicate potential lookalike domain registration."
+        ]
+      }
+    ],
+    "connectionResults": [
+      {
+        "type": "Shared IPv4",
+        "value": "185.220.101.44",
+        "linkedCases": [
+          "CT-2026-0141"
+        ],
+        "strength": "Strong"
+      }
+    ],
+    "errors": [
+      {
+        "stageOrder": 6,
+        "stageName": "Risk Assessment",
+        "message": "Gemini investigation synthesis timed out after 18000ms",
+        "timestamp": "2026-12-25T14:07:23.439Z"
+      }
+    ],
+    "riskResult": {
+      "factors": {
+        "domainAgeRisk": 68,
+        "phishingSignalScore": 72,
+        "financialFraudScore": 88,
+        "infrastructureOverlapScore": 64,
+        "multiVictimReportsScore": 45
+      },
+      "calculatedScore": 70,
+      "calculatedSeverity": "High",
+      "acceptedDeterministic": true
+    },
+    "noticeDraft": {
+      "referenceNumber": "CT/S79/2026/-001",
+      "intermediaryName": "Concerned Domain Registrar / Hosting Intermediary",
+      "targetUrls": [
+        "https://sbi-kyc-update-alert.xyz/verify",
+        "sbi-kyc-update-alert.xyz",
+        "sbi-pan-verify.online"
+      ],
+      "complianceHours": 36,
+      "body": "NOTICE UNDER SECTION 79(3)(b) OF THE INFORMATION TECHNOLOGY ACT, 2000\nRead with Rule 3(1)(d) of the Information Technology (Intermediary Guidelines and Digital Media Ethics Code) Rules, 2021\n\nReference No.: CT/S79/2026/-001\nCase / Complaint ID: CT-2026-0142\nDate of Issue: 2026-12-25\n\nTo:\nThe Grievance Officer / Nodal Officer\nConcerned Domain Registrar / Hosting Intermediary (Domain Registrar)\nEmail: nodal@intermediary.example\n\nSubject: Actual Knowledge and Request for Removal / Disabling of Access to Unlawful Digital Resources (CT-2026-0142)\n\nSir / Madam,\n\n1. Notice is hereby served in the exercise of lawful authority on behalf of State Cyber Crime Cell, Pune City, bringing to your actual knowledge that the following digital resource(s) hosted, registered, or facilitated through your intermediary platform are being used in connection with unlawful cybercrime activity under investigation in Case Reference CT-2026-0142:\n\n   1. https://sbi-kyc-update-alert.xyz/verify\n   2. sbi-kyc-update-alert.xyz\n   3. sbi-pan-verify.online\n\n2. Grounds for Action:\n   Unlawful phishing portal activity reported in CT-2026-0142 (risk rating 70/100, High).\n\n3. Statutory Requirement:\n   Pursuant to Section 79(3)(b) of the Information Technology Act, 2000 and Rule 3(1)(d) of the Intermediary Guidelines Rules, 2021, you are directed to expeditiously remove or disable access to the unlawful resource(s) listed above within 36 hours of receipt of this notice, and preserve all associated registration logs, IP access records, billing metadata, and KYC documentation for evidentiary production under applicable law.\n\n4. Non-Compliance:\n   Please note that failure to act expeditiously upon receiving actual knowledge under Section 79(3)(b) may result in loss of intermediary safe-harbour exemption under Section 79(1) of the Information Technology Act, 2000.\n\n5. Acknowledgement:\n   Kindly confirm compliance in writing quoting Reference No. CT/S79/2026/-001 at the earliest.\n\nIssued by,\nPriya Sharma, Police Inspector\nState Cyber Crime Cell, Pune City\n[Authorized Digital Investigation Record — Verify Signatures Prior to Official Dispatch]"
+    },
+    "completedAt": "2026-12-25T14:10:13.460Z"
+  }
+]
